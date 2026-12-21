@@ -1,4 +1,4 @@
-const CACHE_NAME = 'forzaje-intensamente-v1';
+const CACHE_NAME = 'forzaje-intensamente-v2';
 
 const ASSETS = [
   './',

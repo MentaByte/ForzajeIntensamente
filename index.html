@@ -28,7 +28,9 @@
       scroll-snap-type: y mandatory;
       display: flex;
       flex-direction: column;
-      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      /* Touch swipes are driven by JS (one image per swipe) */
+      touch-action: none;
     }
     .gallery {
       display: flex;
@@ -53,9 +55,6 @@
       flex-direction: row;
       height: 100vh;
     }
-
-    body { touch-action: pan-y; }
-    body.horizontal { touch-action: pan-x; }
 
     /* ── Counter ── */
     #touchCounter {
@@ -399,6 +398,17 @@
         </label>
       </div>
 
+      <div class="settings-row slider-row">
+        <div class="slider-top">
+          <div class="row-info">
+            <span class="row-label">Velocidad del scroll</span>
+            <span class="row-desc">Rapidez al pasar de una imagen a otra</span>
+          </div>
+          <span class="slider-value" id="speedValue">Normal</span>
+        </div>
+        <input type="range" id="speedSlider" min="1" max="5" value="3" step="1">
+      </div>
+
       <div class="settings-row">
         <div class="row-info">
           <span class="row-label">Mostrar contador</span>
@@ -425,7 +435,7 @@
       <div class="settings-section-label">Acciones</div>
       <button id="resetBtn">Reiniciar contador</button>
 
-      <p class="settings-version">Forzaje Intensamente · v1.2</p>
+      <p class="settings-version">Forzaje Intensamente · v1.3</p>
     </div>
   </div>
 
@@ -450,6 +460,7 @@
       vibration: true,
       fullscreen: true,
       horizontal: false,
+      scrollSpeed: 3,
       showCounter: true,
       btnOpacity: 100,
     };
@@ -479,6 +490,8 @@
     const toggleVibration   = document.getElementById('toggleVibration');
     const toggleFullscreen  = document.getElementById('toggleFullscreen');
     const toggleOrientation = document.getElementById('toggleOrientation');
+    const speedSlider       = document.getElementById('speedSlider');
+    const speedValue        = document.getElementById('speedValue');
     const toggleCounter     = document.getElementById('toggleCounter');
     const opacitySlider     = document.getElementById('opacitySlider');
     const opacityValue      = document.getElementById('opacityValue');
@@ -506,7 +519,7 @@
     }
 
     function getImageSize() {
-      return settings.horizontal ? window.innerWidth : window.innerHeight;
+      return settings.horizontal ? galleryContainer.clientWidth : galleryContainer.clientHeight;
     }
 
     function initScrollPosition() {
@@ -522,6 +535,7 @@
     // (native momentum + scroll-snap finished). Correcting mid-gesture
     // fights the native scroll physics and causes jitter/skips.
     function correctInfiniteScroll() {
+      if (isAnimating) return;
       const size = getImageSize();
       const setSize = N * size;
 
@@ -542,6 +556,7 @@
       }
     }
 
+    let isAnimating = false;
     let scrollEndTimer = null;
     const SCROLL_END_DELAY = 120;
 
@@ -552,6 +567,71 @@
 
     galleryContainer.addEventListener('scroll', handleScroll, { passive: true });
     galleryContainer.addEventListener('scrollend', correctInfiniteScroll, { passive: true });
+
+    // ── Swipe control: one image per swipe (from ScrollForce) ──
+    // Native touch scrolling is disabled, so momentum can never carry
+    // the gallery past the next image, however hard the swipe is.
+    const SWIPE_THRESHOLD  = 30; // px
+    const SCROLL_DURATIONS = { 1: 700, 2: 450, 3: 250, 4: 130, 5: 50 }; // ms
+    const SPEED_LABELS     = { 1: 'Muy lento', 2: 'Lento', 3: 'Normal', 4: 'Rápido', 5: 'Muy rápido' };
+
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let isSwiping = false;
+
+    galleryContainer.addEventListener('touchstart', (e) => {
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+      isSwiping = false;
+    }, { passive: true });
+
+    galleryContainer.addEventListener('touchmove', (e) => {
+      isSwiping = true;
+      if (e.cancelable) e.preventDefault();
+    }, { passive: false });
+
+    galleryContainer.addEventListener('touchend', (e) => {
+      if (!isSwiping) return;
+      isSwiping = false;
+      const touch = e.changedTouches[0];
+      const delta = settings.horizontal
+        ? touchStartX - touch.clientX
+        : touchStartY - touch.clientY;
+      if (Math.abs(delta) < SWIPE_THRESHOLD) return;
+      scrollOneImage(delta > 0 ? 1 : -1);
+    });
+
+    function scrollOneImage(direction) {
+      if (isAnimating) return;
+      const axis     = settings.horizontal ? 'scrollLeft' : 'scrollTop';
+      const size     = getImageSize();
+      const duration = SCROLL_DURATIONS[settings.scrollSpeed] || SCROLL_DURATIONS[3];
+      const start    = galleryContainer[axis];
+      const target   = (Math.round(start / size) + direction) * size;
+      let startTime  = null;
+
+      isAnimating = true;
+      // Snap would fight the animation, so switch it off until we land
+      galleryContainer.style.scrollSnapType = 'none';
+
+      const easeInOut = (t) => t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+
+      function step(timestamp) {
+        if (startTime === null) startTime = timestamp;
+        const progress = Math.min((timestamp - startTime) / duration, 1);
+        galleryContainer[axis] = Math.round(start + (target - start) * easeInOut(progress));
+        if (progress < 1) {
+          requestAnimationFrame(step);
+          return;
+        }
+        galleryContainer.style.scrollSnapType = '';
+        isAnimating = false;
+        // Re-center now so quick consecutive swipes never reach the edge
+        correctInfiniteScroll();
+      }
+
+      requestAnimationFrame(step);
+    }
 
     function setupGallery() {
       buildGallery();
@@ -577,6 +657,8 @@
       toggleVibration.checked    = settings.vibration;
       toggleFullscreen.checked   = settings.fullscreen;
       toggleOrientation.checked  = settings.horizontal;
+      speedSlider.value          = settings.scrollSpeed;
+      speedValue.textContent     = SPEED_LABELS[settings.scrollSpeed];
       toggleCounter.checked      = settings.showCounter;
       opacitySlider.value        = settings.btnOpacity;
       opacityValue.textContent   = settings.btnOpacity + '%';
@@ -635,6 +717,12 @@
       saveSettings();
       applyOrientation();
       setupGallery();
+    });
+
+    speedSlider.addEventListener('input', () => {
+      settings.scrollSpeed = parseInt(speedSlider.value);
+      speedValue.textContent = SPEED_LABELS[settings.scrollSpeed];
+      saveSettings();
     });
 
     toggleCounter.addEventListener('change', () => {
