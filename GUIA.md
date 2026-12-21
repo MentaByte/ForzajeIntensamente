@@ -78,10 +78,13 @@ en tres partes:
    - **Settings** (ajustes): se guardan en `localStorage` del navegador
      (persisten aunque cierres la app) bajo la clave `fi-settings`. Incluyen
      umbral de toques, vibración, pantalla completa automática, orientación
-     horizontal/vertical, mostrar contador, y opacidad del botón.
+     horizontal/vertical, velocidad del scroll, mostrar contador, y opacidad del botón.
    - **Galería infinita**: clona las imágenes 3 veces (`[clones][originales]
      [clones]`) y al hacer scroll hasta los extremos "salta" silenciosamente
      al centro, dando la sensación de scroll infinito.
+   - **Control de deslizado** (`scrollOneImage()`, tomado de ScrollForce): cada
+     deslizado avanza exactamente una imagen, sin inercia, a la velocidad
+     elegida en los ajustes.
    - **Panel de configuración**: abre/cierra un panel lateral donde se
      pueden cambiar los ajustes en tiempo real.
    - **Contador de toques**: cada toque en la pantalla (fuera del panel de
@@ -132,11 +135,11 @@ Worker es un script que el navegador ejecuta "por detrás", incluso sin la
 página abierta, y que puede interceptar las peticiones de red para servir
 archivos desde una caché local. Aquí hace lo siguiente:
 
-- **`install`**: al instalarse, descarga y guarda en caché (`forzaje-intensamente-v1`)
+- **`install`**: al instalarse, descarga y guarda en caché (`forzaje-intensamente-v2`)
   todos los archivos estáticos de la app: `index.html`, `manifest.json`, los
   iconos y todas las imágenes.
 - **`activate`**: borra cachés de versiones antiguas si en el futuro se
-  cambia `CACHE_NAME` (por ejemplo a `v2`), para no acumular basura.
+  cambia `CACHE_NAME` (por ejemplo a `v3`), para no acumular basura.
 - **`fetch`**: cada vez que la app pide un archivo, primero mira si ya está
   en caché y lo sirve desde ahí (rápido y funciona sin conexión); si no
   está, lo descarga de la red y lo guarda en caché para la próxima vez.
